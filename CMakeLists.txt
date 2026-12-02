@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 # project and version must be on the same line so that the docs can extract it
-project(miem VERSION 0.1.0
+project(miem VERSION 0.2.0
         LANGUAGES CXX
         DESCRIPTION "Model Independent Emissions Module"
         HOMEPAGE_URL "https://github.com/NCAR/miem")
