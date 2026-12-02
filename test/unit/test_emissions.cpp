@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -181,6 +182,59 @@ TEST(EmissionsTest, DifferentCategoryProfilesCloseToColumnTotal)
         state.layer_flux_[cell] + state.layer_flux_[n_cells + cell] + state.layer_flux_[2 * n_cells + cell];
     EXPECT_EQ(sum, state.surface_flux_.At(0, cell));
   }
+}
+
+// Two large sources round differently in the column and layer sums; the
+// closure correction (about -1.6e-27 here) must not go into the 1.5e-27 top level.
+TEST(EmissionsTest, ClosureCorrectionNeverMakesTinyTopLevelNegative)
+{
+  TempDir dir;
+  const int n_cells = 1;
+  const int n_levels = 4;
+  Source a = MakeSource("a", MakeFile(dir, "a.nc", n_cells, 5.0e-12), 0, 1);
+  a.vertical_injection_ = VerticalInjection::Profile;
+  a.vertical_profile_ = { 0.0, 1.0 / 6.0, 5.0 / 6.0, 0.0 };
+  Source b = MakeSource("b", MakeFile(dir, "b.nc", n_cells, 6.5e-12), 1, 1);
+  b.vertical_injection_ = VerticalInjection::Profile;
+  b.vertical_profile_ = { 2.0 / 3.0, 1.0 / 3.0, 0.0, 0.0 };
+  Source tiny = MakeSource("tiny", MakeFile(dir, "tiny.nc", n_cells, 1.5e-27), 2, 1);
+  tiny.vertical_injection_ = VerticalInjection::Profile;
+  tiny.vertical_profile_ = { 0.0, 0.0, 0.0, 1.0 };
+  Emissions module =
+      EmissionsBuilder().SetGridDimensions(n_cells, n_levels).AddSource(a).AddSource(b).AddSource(tiny).Build();
+
+  const auto state = module.Run(1800.0, 60.0);
+  const double column = static_cast<double>(state.surface_flux_.At(0, 0));
+  double sum = 0.0;
+  for (int level = 0; level < n_levels; ++level)
+  {
+    EXPECT_GE(state.layer_flux_[level], Real{ 0 }) << "level " << level;
+    sum += static_cast<double>(state.layer_flux_[level]);
+  }
+  EXPECT_NEAR(sum, column, 4.0 * std::numeric_limits<Real>::epsilon() * column);
+}
+
+// A profile summing to 1 + 6e-13 (within the builder's tolerance) with a
+// tiny top fraction leaves a negative per-source residual in that level.
+TEST(EmissionsTest, ProfileResidualNeverMakesTinyTopLevelNegative)
+{
+  TempDir dir;
+  const int n_cells = 1;
+  const int n_levels = 3;
+  Source src = MakeSource("src", MakeFile(dir, "src.nc", n_cells, 8.0e-9), 0, 1);
+  src.vertical_injection_ = VerticalInjection::Profile;
+  src.vertical_profile_ = { 0.5, 0.5 + 5.0e-13, 1.0e-13 };
+  Emissions module = EmissionsBuilder().SetGridDimensions(n_cells, n_levels).AddSource(src).Build();
+
+  const auto state = module.Run(1800.0, 60.0);
+  const double column = static_cast<double>(state.surface_flux_.At(0, 0));
+  double sum = 0.0;
+  for (int level = 0; level < n_levels; ++level)
+  {
+    EXPECT_GE(state.layer_flux_[level], Real{ 0 }) << "level " << level;
+    sum += static_cast<double>(state.layer_flux_[level]);
+  }
+  EXPECT_NEAR(sum, column, 4.0 * std::numeric_limits<Real>::epsilon() * column);
 }
 
 // ---------------------------------------------------------------------
