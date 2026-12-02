@@ -58,6 +58,7 @@ framework developed at `NSF NCAR <https://ncar.ucar.edu/>`_.
    api/index
    contributing/index
    citing_and_bibliography/index
+   changelog
 
 Indices and tables
 ==================
