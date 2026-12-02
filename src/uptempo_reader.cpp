@@ -290,6 +290,13 @@ namespace miem
     // fixed-width row out and parse it.
     int xtime_ndims;
     MIEM_NC_CHECK(nc_inq_varndims(ncid_, xtime_varid, &xtime_ndims));
+    if (xtime_ndims < 1)
+    {
+      throw MiemException(
+          MIEM_ERROR_CATEGORY_IO,
+          MIEM_IO_ERROR_CODE_INVALID_FORMAT,
+          "UptempoReader: the 'xtime' variable in " + file_path_ + " has no dimensions.");
+    }
     int xtime_dims[NC_MAX_VAR_DIMS];
     MIEM_NC_CHECK(nc_inq_vardimid(ncid_, xtime_varid, xtime_dims));
 
