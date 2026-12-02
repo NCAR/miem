@@ -35,13 +35,14 @@ namespace miem
       }
       const auto sp = source->QuerySpecies();
       species_set.insert(sp.begin(), sp.end());
-      sources_.push_back(SourceEntry{
-          std::move(source),
-          src.category_,
-          src.hierarchy_,
-          src.sector_,
-          src.scaling_factor_,
-      });
+      sources_.push_back(
+          SourceEntry{
+              std::move(source),
+              src.category_,
+              src.hierarchy_,
+              src.sector_,
+              src.scaling_factor_,
+          });
     }
 
     aggregated_species_.assign(species_set.begin(), species_set.end());
@@ -132,12 +133,13 @@ namespace miem
         }
       }
 
-      source_fluxes.push_back(SourceFlux{
-          entry.category_,
-          entry.hierarchy_,
-          entry.sector_,
-          std::move(mapped),
-      });
+      source_fluxes.push_back(
+          SourceFlux{
+              entry.category_,
+              entry.hierarchy_,
+              entry.sector_,
+              std::move(mapped),
+          });
     }
 
     // HEMCO-style aggregation: within each category the highest-hierarchy
