@@ -17,6 +17,27 @@
 namespace miem
 {
 
+  namespace
+  {
+    // Fluxes are non-negative, so a roundoff correction that would push its
+    // target level below zero goes to the largest level instead.
+    template<typename LevelAt>
+    void AddNonNegativeCorrection(int n_levels, int target, Real correction, LevelAt&& level)
+    {
+      if (level(target) + correction < Real{ 0 })
+      {
+        for (int l = 0; l < n_levels; ++l)
+        {
+          if (level(l) > level(target))
+          {
+            target = l;
+          }
+        }
+      }
+      level(target) += correction;
+    }
+  }  // namespace
+
   void Emissions::BuildSources(const std::vector<Source>& sources)
   {
     std::set<std::string> species_set;
@@ -218,6 +239,7 @@ namespace miem
       categories.insert(sf.category_);
     }
 
+    std::vector<Real> source_levels(static_cast<std::size_t>(n_vert_levels_), Real{ 0 });
     for (int cat : categories)
     {
       std::vector<const SourceFlux*> cat_sources;
@@ -269,16 +291,22 @@ namespace miem
               Real assigned_flux = Real{ 0 };
               for (int level = 0; level < n_vert_levels_; ++level)
               {
-                Real level_flux = Real{ 0 };
-                if (level == residual_level)
+                source_levels[static_cast<std::size_t>(level)] = Real{ 0 };
+                if (level != residual_level)
                 {
-                  level_flux = chosen_flux - assigned_flux;
+                  source_levels[static_cast<std::size_t>(level)] =
+                      chosen_flux * (*src->vertical_profile_)[static_cast<std::size_t>(level)];
+                  assigned_flux += source_levels[static_cast<std::size_t>(level)];
                 }
-                else
-                {
-                  level_flux = chosen_flux * (*src->vertical_profile_)[static_cast<std::size_t>(level)];
-                  assigned_flux += level_flux;
-                }
+              }
+              AddNonNegativeCorrection(
+                  n_vert_levels_,
+                  residual_level,
+                  chosen_flux - assigned_flux,
+                  [&](int level) -> Real& { return source_levels[static_cast<std::size_t>(level)]; });
+              for (int level = 0; level < n_vert_levels_; ++level)
+              {
+                const Real level_flux = source_levels[static_cast<std::size_t>(level)];
                 const std::size_t layer_index =
                     (static_cast<std::size_t>(isp) * n_vert_levels_ + level) * n_cells_ + ic;
                 state.layer_flux_[layer_index] += level_flux;
@@ -320,9 +348,12 @@ namespace miem
               highest_populated_level = level;
             }
           }
-          const std::size_t correction_index =
-              (static_cast<std::size_t>(isp) * n_vert_levels_ + highest_populated_level) * n_cells_ + ic;
-          layer_flux[correction_index] += column_flux.At(isp, ic) - layer_sum;
+          AddNonNegativeCorrection(
+              n_vert_levels_,
+              highest_populated_level,
+              column_flux.At(isp, ic) - layer_sum,
+              [&](int level) -> Real&
+              { return layer_flux[(static_cast<std::size_t>(isp) * n_vert_levels_ + level) * n_cells_ + ic]; });
         }
       }
     };
